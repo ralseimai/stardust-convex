@@ -1,12 +1,5 @@
 // src/services/assets.js
-import { storage } from '../firebase'
-import { 
-  ref, 
-  uploadBytesResumable, 
-  getDownloadURL, 
-  deleteObject,
-  getMetadata
-} from 'firebase/storage'
+import storage from './storage'
 import fingerprintService from './fingerprints'
 import metadataService from './assetMetadata'
 import { 
@@ -46,65 +39,44 @@ export class AssetService {
       const maxSizeMB = ['jpeg', 'png'].includes(fileValidation.type) ? 10 : 500
       validateFileSize(file, maxSizeMB)
       
-      return new Promise((resolve, reject) => {
-        const storageRef = ref(storage, path)
-        const uploadTask = uploadBytesResumable(storageRef, file)
-
-        uploadTask.on('state_changed',
-          (snapshot) => {
-            const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100
-            if (onProgress) {
-              onProgress(progress, snapshot)
-            }
-          },
-          (error) => {
-            console.error('Upload error:', error)
-            reject(error)
-          },
-          async () => {
-            try {
-              const downloadURL = await getDownloadURL(uploadTask.snapshot.ref)
-              const metadata = await getMetadata(uploadTask.snapshot.ref)
-              
-              const result = {
-                url: downloadURL,
-                path: path,
-                name: sanitizeFileName(file.name), // Use sanitized name
-                size: metadata.size,
-                contentType: metadata.contentType,
-                uploadedAt: metadata.timeCreated,
-                fileType: fileValidation.type // Add validated file type
-              }
-              
-              // Calculate fingerprint using Cloud Function after upload
-              if (checkDuplicates) {
-                try {
-                  const fingerprint = await fingerprintService.calculateFingerprint(downloadURL, {
-                    fileName: file.name,
-                    fileSize: file.size,
-                    fileType: file.type
-                  })
-                  
-                  result.fingerprint = fingerprint
-                  
-                  // Check for duplicates
-                  const duplicateCheck = await fingerprintService.checkDuplicates(fingerprint)
-                  if (duplicateCheck.hasDuplicates) {
-                    result.duplicateInfo = duplicateCheck.duplicates[0]
-                  }
-                } catch (error) {
-                  console.warn('Fingerprint calculation failed:', error)
-                  // Don't fail the upload if fingerprinting fails
-                }
-              }
-              
-              resolve(result)
-            } catch (error) {
-              reject(error)
-            }
-          }
-        )
+      const uploaded = await storage.upload(file, path, (progress) => {
+        if (onProgress) onProgress(progress)
       })
+
+      const result = {
+        url: uploaded.url,
+        path: path,
+        name: sanitizeFileName(file.name), // Use sanitized name
+        size: uploaded.size ?? file.size,
+        contentType: uploaded.contentType || file.type,
+        uploadedAt: uploaded.uploadedAt || new Date().toISOString(),
+        fileType: fileValidation.type, // Add validated file type
+        ...(uploaded.storageId ? { storageId: uploaded.storageId } : {})
+      }
+
+      // Calculate fingerprint using Cloud Function after upload
+      if (checkDuplicates) {
+        try {
+          const fingerprint = await fingerprintService.calculateFingerprint(uploaded.url, {
+            fileName: file.name,
+            fileSize: file.size,
+            fileType: file.type
+          })
+
+          result.fingerprint = fingerprint
+
+          // Check for duplicates
+          const duplicateCheck = await fingerprintService.checkDuplicates(fingerprint)
+          if (duplicateCheck.hasDuplicates) {
+            result.duplicateInfo = duplicateCheck.duplicates[0]
+          }
+        } catch (error) {
+          console.warn('Fingerprint calculation failed:', error)
+          // Don't fail the upload if fingerprinting fails
+        }
+      }
+
+      return result
     } catch (error) {
       // Security validation failed
       console.error('File validation failed:', error)
@@ -152,8 +124,7 @@ export class AssetService {
             if (!proceed) {
               // Delete the uploaded file
               try {
-                const storageRef = ref(storage, path)
-                await deleteObject(storageRef)
+                await storage.delete(path)
               } catch (error) {
                 console.error('Error deleting file:', error)
               }
@@ -179,8 +150,7 @@ export class AssetService {
         if (useExisting && result.duplicateInfo.fingerprint.url) {
           // Delete the newly uploaded file
           try {
-            const storageRef = ref(storage, path)
-            await deleteObject(storageRef)
+            await storage.delete(path)
           } catch (error) {
             console.error('Error deleting duplicate:', error)
           }
@@ -254,8 +224,7 @@ export class AssetService {
             if (!proceed) {
               // Delete the uploaded file
               try {
-                const storageRef = ref(storage, path)
-                await deleteObject(storageRef)
+                await storage.delete(path)
               } catch (error) {
                 console.error('Error deleting file:', error)
               }
@@ -278,8 +247,7 @@ export class AssetService {
         if (!proceed) {
           // Delete the uploaded file
           try {
-            const storageRef = ref(storage, path)
-            await deleteObject(storageRef)
+            await storage.delete(path)
           } catch (error) {
             console.error('Error deleting file:', error)
           }
@@ -308,8 +276,7 @@ export class AssetService {
               if (!proceed) {
                 // Delete the uploaded file
                 try {
-                  const storageRef = ref(storage, path)
-                  await deleteObject(storageRef)
+                  await storage.delete(path)
                 } catch (error) {
                   console.error('Error deleting file:', error)
                 }
@@ -444,8 +411,7 @@ export class AssetService {
             // Clean up uploaded files
             for (const upload of uploads) {
               try {
-                const storageRef = ref(storage, upload.path)
-                await deleteObject(storageRef)
+                await storage.delete(upload.path)
               } catch (error) {
                 console.error('Error cleaning up:', error)
               }
@@ -482,8 +448,7 @@ export class AssetService {
         throw new Error('Invalid path')
       }
       
-      const storageRef = ref(storage, path)
-      await deleteObject(storageRef)
+      await storage.delete(path)
       return true
     } catch (error) {
       console.error('Error deleting asset:', error)
@@ -595,11 +560,9 @@ export class AssetService {
       
       // First upload to a temp location to get URL
       const tempPath = `temp/${Date.now()}_${sanitizeFileName(file.name)}`
-      const tempRef = ref(storage, tempPath)
-      
       // Upload without progress tracking
-      const snapshot = await uploadBytesResumable(tempRef, file)
-      const tempUrl = await getDownloadURL(snapshot.ref)
+      const tempUpload = await storage.upload(file, tempPath)
+      const tempUrl = tempUpload.url
       
       // Calculate fingerprint
       const fingerprint = await fingerprintService.calculateFingerprint(tempUrl, {
@@ -612,7 +575,7 @@ export class AssetService {
       const duplicateCheck = await fingerprintService.checkDuplicates(fingerprint)
       
       // Clean up temp file
-      await deleteObject(tempRef)
+      await storage.delete(tempPath)
       
       return {
         exists: duplicateCheck.hasDuplicates,
