@@ -1,30 +1,33 @@
 // convex/files.js
 // Server side of the Convex storage provider.
 // Every call needs a signed-in user. The path scopes copy template/storage.rules.
+//
+// Expected errors use ConvexError, because a production deployment hides the
+// message of a plain Error from the client.
 
 import { mutation, query } from './_generated/server'
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 
 const IMAGE_LIMIT = 10 * 1024 * 1024
 const FILE_LIMIT = 500 * 1024 * 1024
 
-function requireUserId(ctx) {
-  const identity = ctx.auth.getUserIdentity()
-  if (!identity) throw new Error('Not signed in')
+async function requireUserId(ctx) {
+  const identity = await ctx.auth.getUserIdentity()
+  if (!identity) throw new ConvexError('Not signed in')
   return identity.subject
 }
 
 // Paths are "{scope}/{owner}/...". Batches and temp are open to signed-in users.
 function assertAllowed(path, userId) {
   if (!path || path.startsWith('/') || path.includes('..')) {
-    throw new Error('Invalid path')
+    throw new ConvexError('Invalid path')
   }
 
   const [scope, owner] = path.split('/')
   if (scope === 'batches' || scope === 'temp') return
 
   if (!['releases', 'users', 'imports'].includes(scope) || owner !== userId) {
-    throw new Error('Not allowed to use this path')
+    throw new ConvexError('Not allowed to use this path')
   }
 }
 
@@ -38,7 +41,7 @@ async function findByPath(ctx, path) {
 export const generateUploadUrl = mutation({
   args: { path: v.string() },
   handler: async (ctx, args) => {
-    assertAllowed(args.path, requireUserId(ctx))
+    assertAllowed(args.path, await requireUserId(ctx))
     return await ctx.storage.generateUploadUrl()
   }
 })
@@ -46,16 +49,17 @@ export const generateUploadUrl = mutation({
 export const recordFile = mutation({
   args: { path: v.string(), storageId: v.id('_storage') },
   handler: async (ctx, args) => {
-    assertAllowed(args.path, requireUserId(ctx))
+    assertAllowed(args.path, await requireUserId(ctx))
 
     const file = await ctx.db.system.get(args.storageId)
-    if (!file) throw new Error('Uploaded file was not found')
+    if (!file) throw new ConvexError('Uploaded file was not found')
 
     // Convex cannot stop an upload before it ends, so check the size after it.
+    // A failed mutation rolls back a delete, so return null instead of throwing.
     const limit = String(file.contentType || '').startsWith('image/') ? IMAGE_LIMIT : FILE_LIMIT
     if (file.size > limit) {
       await ctx.storage.delete(args.storageId)
-      throw new Error('File is too large')
+      return null
     }
 
     const previous = await findByPath(ctx, args.path)
@@ -75,7 +79,7 @@ export const recordFile = mutation({
 export const getUrl = query({
   args: { path: v.string() },
   handler: async (ctx, args) => {
-    assertAllowed(args.path, requireUserId(ctx))
+    assertAllowed(args.path, await requireUserId(ctx))
 
     const record = await findByPath(ctx, args.path)
     return record ? await ctx.storage.getUrl(record.storageId) : null
@@ -85,7 +89,7 @@ export const getUrl = query({
 export const deleteFile = mutation({
   args: { path: v.string() },
   handler: async (ctx, args) => {
-    assertAllowed(args.path, requireUserId(ctx))
+    assertAllowed(args.path, await requireUserId(ctx))
 
     const record = await findByPath(ctx, args.path)
     if (!record) return false

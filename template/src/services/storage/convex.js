@@ -34,7 +34,14 @@ async function call(kind, path, args) {
 
   const body = await response.json().catch(() => null)
   if (!response.ok || body?.status === 'error') {
-    throw new Error(`Convex ${path} failed: ${body?.errorMessage || `HTTP ${response.status}`}`)
+    // A production deployment hides a normal error message. ConvexError text is
+    // in errorData, so read that first.
+    const reason =
+      (typeof body?.errorData === 'string' && body.errorData) ||
+      body?.errorMessage ||
+      body?.message ||
+      `HTTP ${response.status}`
+    throw new Error(`Convex ${path} failed: ${reason}`)
   }
   return body.value
 }
@@ -77,9 +84,12 @@ async function upload(file, path, onProgress = null, options = {}) {
 
   const uploadUrl = await call('mutation', 'files:generateUploadUrl', { path })
   const storageId = await postFile(uploadUrl, file, contentType, onProgress)
-  const { url } = await call('mutation', 'files:recordFile', { path, storageId })
+  const result = await call('mutation', 'files:recordFile', { path, storageId })
 
-  return { url, path, storageId }
+  // recordFile returns null when the server drops a file that is too large.
+  if (!result) throw new Error('File is too large')
+
+  return { url: result.url, path, storageId }
 }
 
 async function getUrl(path) {
