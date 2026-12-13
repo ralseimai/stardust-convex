@@ -59,6 +59,65 @@ Your platform is live! 🚀
 
 -----
 
+## 🗄️ Convex File Storage (Optional)
+
+Files go to Firebase Storage by default. You can send them to Convex instead. One environment flag picks the provider.
+
+### How it works
+
+- `src/services/storage/` has one small interface: `upload` (with progress), `getUrl`, `delete` and `getBytes`.
+- `src/services/storage/firebase.js` is the default provider. `src/services/storage/convex.js` is the Convex provider.
+- The Convex provider calls the Convex HTTP API from the browser. It needs no extra npm package.
+- `convex/files.js` holds the server functions. `convex/schema.js` has one table, `storageFiles`, that maps a file path to a Convex storage id.
+
+### Deployment steps
+
+Do these steps in the folder of your app (the folder with `package.json`). In this repository that folder is `template/`.
+
+1. Set the environment values in `.env`:
+
+```bash
+VITE_STORAGE_PROVIDER=convex
+VITE_CONVEX_URL=https://your-deployment.convex.cloud
+VITE_FIREBASE_PROJECT_ID=your_project_id
+```
+
+2. Log in and make the deployment, then push the functions:
+
+```bash
+npx convex dev
+```
+
+This command opens a browser for login. It creates the deployment and pushes `convex/schema.js`, `convex/files.js` and `convex/auth.config.js`. Keep it running while you develop. It deploys again on each save.
+
+3. For a server or CI job with no browser, deploy once with a deploy key:
+
+```bash
+CONVEX_DEPLOY_KEY=your_key npx convex deploy --yes
+```
+
+Make the key in the Convex dashboard: select the production deployment, then **Settings → Deploy Keys**. Set `VITE_FIREBASE_PROJECT_ID` in the same shell, so `auth.config.js` can build the token issuer.
+
+4. Build the app again, so the new environment values are in the bundle:
+
+```bash
+npm run build
+```
+
+### Sign-in
+
+The Convex provider sends a Firebase ID token with each call. `convex/auth.config.js` tells Convex to trust tokens from `https://securetoken.google.com/<VITE_FIREBASE_PROJECT_ID>`. `src/composables/useAuth.js` gives the token to the provider, so no page has to do it. If the token is missing, each call fails with `Not signed in`.
+
+### Rules on the server
+
+- **Paths**: `batches/` and `temp/` are open to signed-in users. `releases/<uid>/`, `users/<uid>/` and `imports/<uid>/` work only for that user id.
+- **Size**: 10 MB for images, 500 MB for other files. Convex cannot check the size before an upload ends, so the server deletes a file that is too large after the upload finishes.
+- **Same path again**: the new file replaces the old one, and the old file is deleted.
+
+Firebase stays the default. If `VITE_STORAGE_PROVIDER` is not set, or has any other value, the app uses Firebase.
+
+-----
+
 ## ✨ Core Features
 
 ### Catalog Management
@@ -247,6 +306,7 @@ Our comprehensive documentation covers every aspect of the platform:
 ### Technology Stack
 - **Frontend**: Vue 3 (Composition API) + Vite
 - **Backend**: Firebase (Firestore, Functions v2, Storage, Auth)
+- **File Storage**: Firebase Storage (default) or Convex Storage, picked by `VITE_STORAGE_PROVIDER`
 - **Cloud Functions**: Node.js 18 with Firebase Functions v2
 - **Delivery Protocols**: FTP, SFTP, S3, REST, Azure
 - **Security**: DOMPurify, Zod, Cloud KMS
