@@ -1,6 +1,6 @@
 // src/services/productMetadata.js
-import { doc, getDoc, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore'
-import { db, auth } from '../firebase'
+import { db, doc, getDoc, setDoc, updateDoc, serverTimestamp } from '@/services/convex-db'
+import { auth } from '@/services/convex-client'
 
 class ProductMetadataService {
   /**

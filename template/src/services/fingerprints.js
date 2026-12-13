@@ -1,6 +1,6 @@
 // src/services/fingerprints.js
-import { getFunctions, httpsCallable } from 'firebase/functions'
-import { db } from '../firebase'
+import { getFunctions, httpsCallable } from '@/services/convex-functions'
+import { db } from '@/services/convex-db'
 import { 
   collection, 
   doc, 
@@ -10,7 +10,7 @@ import {
   where,
   orderBy,
   limit
-} from 'firebase/firestore'
+} from '@/services/convex-db'
 
 class FingerprintService {
   constructor() {

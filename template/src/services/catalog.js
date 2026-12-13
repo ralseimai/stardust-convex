@@ -1,5 +1,5 @@
 // src/services/catalog.js
-import { db } from '../firebase'
+import { db } from '@/services/convex-db'
 import { 
   collection, 
   doc, 
@@ -13,7 +13,7 @@ import {
   orderBy, 
   limit,
   serverTimestamp
-} from 'firebase/firestore'
+} from '@/services/convex-db'
 
 /**
  * Helper function to clean data for Firestore

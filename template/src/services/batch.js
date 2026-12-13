@@ -12,8 +12,8 @@ import {
   orderBy,
   serverTimestamp,
   writeBatch
-} from 'firebase/firestore'
-import { db } from '../firebase'
+} from '@/services/convex-db'
+import { db } from '@/services/convex-db'
 
 class BatchService {
   constructor() {

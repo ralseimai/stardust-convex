@@ -8,7 +8,7 @@ import productMetadataService from '../services/productMetadata'
 import metadataSynthesizer from '../services/metadataSynthesizer'
 import metadataService from '../services/assetMetadata'
 import storage from '../services/storage'
-import { getFunctions, httpsCallable } from 'firebase/functions'
+import { getFunctions, httpsCallable } from '@/services/convex-functions'
 
 const router = useRouter()
 const route = useRoute()

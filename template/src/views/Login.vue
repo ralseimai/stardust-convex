@@ -1,13 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { auth } from '../firebase'
-import { 
-  signInWithEmailAndPassword, 
-  signInWithPopup, 
-  GoogleAuthProvider,
-  sendPasswordResetEmail 
-} from 'firebase/auth'
+import { signInWithPassword } from '../services/convex-client'
 
 const router = useRouter()
 
@@ -19,82 +13,37 @@ const isLoading = ref(false)
 const showForgotPassword = ref(false)
 const appName = import.meta.env.VITE_ORGANIZATION_NAME || 'Music Distro'
 
+const mapSignInError = (userError) => {
+  switch (userError?.error) {
+    case 'USER_NOT_FOUND':
+      return 'No account found with this email. Please sign up first.'
+    case 'INVALID_CREDENTIALS':
+      return 'Invalid email or password. Please try again.'
+    case 'RATE_LIMITED':
+      return 'Too many failed attempts. Please try again later.'
+    case 'PASSWORD_TOO_SHORT':
+    case 'PASSWORD_TOO_LONG':
+      return 'Password is not valid. Please try again.'
+    default:
+      return 'Failed to sign in. Please try again.'
+  }
+}
+
 const handleLogin = async () => {
   errorMessage.value = ''
   successMessage.value = ''
   isLoading.value = true
-  
-  try {
-    await signInWithEmailAndPassword(auth, email.value, password.value)
-    router.push('/dashboard')
-  } catch (error) {
-    // Handle Firebase Auth errors
-    switch (error.code) {
-      case 'auth/invalid-email':
-        errorMessage.value = 'Please enter a valid email address'
-        break
-      case 'auth/user-disabled':
-        errorMessage.value = 'This account has been disabled. Please contact support.'
-        break
-      case 'auth/user-not-found':
-        errorMessage.value = 'No account found with this email. Please sign up first.'
-        break
-      case 'auth/wrong-password':
-        errorMessage.value = 'Incorrect password. Please try again.'
-        break
-      case 'auth/invalid-credential':
-        errorMessage.value = 'Invalid email or password. Please try again.'
-        break
-      case 'auth/too-many-requests':
-        errorMessage.value = 'Too many failed attempts. Please try again later.'
-        break
-      case 'auth/network-request-failed':
-        errorMessage.value = 'Network error. Please check your connection and try again.'
-        break
-      default:
-        errorMessage.value = 'Failed to sign in. Please try again.'
-        console.error('Login error:', error)
-    }
-  } finally {
-    isLoading.value = false
-  }
-}
 
-const handleGoogleLogin = async () => {
-  errorMessage.value = ''
-  successMessage.value = ''
-  isLoading.value = true
-  
   try {
-    const provider = new GoogleAuthProvider()
-    provider.setCustomParameters({
-      prompt: 'select_account'
-    })
-    
-    await signInWithPopup(auth, provider)
+    const result = await signInWithPassword(email.value, password.value)
+    if (result && result.status && result.status !== 'complete') {
+      errorMessage.value = mapSignInError(result.userError)
+      return
+    }
     router.push('/dashboard')
   } catch (error) {
-    // Handle Firebase Auth errors
-    switch (error.code) {
-      case 'auth/popup-closed-by-user':
-        // User closed the popup - no error message needed
-        break
-      case 'auth/popup-blocked':
-        errorMessage.value = 'Popup was blocked. Please allow popups for this site.'
-        break
-      case 'auth/cancelled-popup-request':
-        // Another popup was already open - no error message needed
-        break
-      case 'auth/network-request-failed':
-        errorMessage.value = 'Network error. Please check your connection and try again.'
-        break
-      case 'auth/account-exists-with-different-credential':
-        errorMessage.value = 'An account already exists with this email using a different sign-in method.'
-        break
-      default:
-        errorMessage.value = 'Failed to sign in with Google. Please try again.'
-        console.error('Google login error:', error)
-    }
+    errorMessage.value = error.message || 'Failed to sign in. Please try again.'
+    console.error('Login error:', error)
   } finally {
     isLoading.value = false
   }
@@ -103,36 +52,8 @@ const handleGoogleLogin = async () => {
 const handleForgotPassword = async () => {
   errorMessage.value = ''
   successMessage.value = ''
-  
-  if (!email.value) {
-    errorMessage.value = 'Please enter your email address first'
-    return
-  }
-  
-  isLoading.value = true
-  
-  try {
-    await sendPasswordResetEmail(auth, email.value)
-    successMessage.value = 'Password reset email sent! Check your inbox.'
-    showForgotPassword.value = false
-  } catch (error) {
-    switch (error.code) {
-      case 'auth/invalid-email':
-        errorMessage.value = 'Please enter a valid email address'
-        break
-      case 'auth/user-not-found':
-        errorMessage.value = 'No account found with this email address'
-        break
-      case 'auth/too-many-requests':
-        errorMessage.value = 'Too many requests. Please try again later.'
-        break
-      default:
-        errorMessage.value = 'Failed to send reset email. Please try again.'
-        console.error('Password reset error:', error)
-    }
-  } finally {
-    isLoading.value = false
-  }
+  showForgotPassword.value = false
+  successMessage.value = 'Ask an administrator to reset your password.'
 }
 </script>
 
@@ -201,19 +122,6 @@ const handleForgotPassword = async () => {
               {{ isLoading ? 'Signing in...' : 'Sign In' }}
             </button>
 
-            <div class="auth-divider">
-              <span>or</span>
-            </div>
-
-            <button 
-              type="button"
-              @click="handleGoogleLogin"
-              class="btn btn-secondary btn-block"
-              :disabled="isLoading"
-            >
-              <font-awesome-icon :icon="['fab', 'google']" />
-              Continue with Google
-            </button>
           </form>
 
           <div class="auth-footer">
@@ -234,7 +142,7 @@ const handleForgotPassword = async () => {
             <div class="card-body">
               <h2 class="modal-title">Reset Password</h2>
               <p class="modal-description">
-                Enter your email address and we'll send you a link to reset your password.
+                Password reset needs an administrator. Ask the person who runs this platform.
               </p>
               
               <div class="form-group">
@@ -260,18 +168,10 @@ const handleForgotPassword = async () => {
 
               <div class="modal-actions">
                 <button 
-                  @click="showForgotPassword = false"
-                  class="btn btn-secondary"
-                  :disabled="isLoading"
-                >
-                  Cancel
-                </button>
-                <button 
                   @click="handleForgotPassword"
                   class="btn btn-primary"
-                  :disabled="isLoading"
                 >
-                  {{ isLoading ? 'Sending...' : 'Send Reset Email' }}
+                  Close
                 </button>
               </div>
             </div>

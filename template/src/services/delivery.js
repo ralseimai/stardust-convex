@@ -1,5 +1,5 @@
 // src/services/delivery.js
-import { db } from '../firebase'
+import { db } from '@/services/convex-db'
 import { 
   doc, 
   updateDoc, 
@@ -15,8 +15,8 @@ import {
   orderBy,
   limit,
   onSnapshot
-} from 'firebase/firestore'
-import { getFunctions, httpsCallable } from 'firebase/functions'
+} from '@/services/convex-db'
+import { getFunctions, httpsCallable } from '@/services/convex-functions'
 import receiptService from './receipts'
 
 export class DeliveryService {

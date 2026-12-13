@@ -1,22 +1,9 @@
 // convex/auth.config.js
-// Let the Convex deployment trust Firebase ID tokens.
-// The app sends `Authorization: Bearer <Firebase ID token>` from useAuth().
-// Set VITE_FIREBASE_PROJECT_ID before you run `npx convex dev` or
-// `npx convex deploy`, or replace the value below with your project id.
+// The deployment signs the Convex Auth access tokens with its own key.
+// No secret and no third-party issuer is needed here.
 
-const projectId = process.env.VITE_FIREBASE_PROJECT_ID
-
-if (!projectId) {
-  console.warn(
-    'VITE_FIREBASE_PROJECT_ID is not set. Convex auth will not accept Firebase tokens.'
-  )
-}
+import { convexAuthProvider } from '@convex-dev/auth/server'
 
 export default {
-  providers: [
-    {
-      domain: `https://securetoken.google.com/${projectId || ''}`,
-      applicationID: projectId || ''
-    }
-  ]
+  providers: [convexAuthProvider()]
 }

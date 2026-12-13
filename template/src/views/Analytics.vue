@@ -4,8 +4,7 @@ import { useAuth } from '../composables/useAuth'
 import { useDelivery } from '../composables/useDelivery'
 import { useCatalog } from '../composables/useCatalog'
 import deliveryService from '../services/delivery'
-import { db } from '../firebase'
-import { collection, query, where, getDocs, orderBy, limit, Timestamp } from 'firebase/firestore'
+import { db, collection, query, where, getDocs, orderBy, limit, Timestamp } from '@/services/convex-db'
 
 const { user } = useAuth()
 const { deliveries, subscribeToDeliveries, cleanup } = useDelivery()

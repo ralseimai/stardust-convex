@@ -1,19 +1,9 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { auth, db } from '../firebase'
-import { 
-  createUserWithEmailAndPassword, 
-  signInWithPopup, 
-  GoogleAuthProvider,
-  updateProfile 
-} from 'firebase/auth'
-import { 
-  doc, 
-  setDoc, 
-  serverTimestamp, 
-  getDoc
-} from 'firebase/firestore'
+import { convex, signUpWithPassword } from '../services/convex-client'
+import { api } from '../../convex/_generated/api'
+import { db, doc, getDoc } from '../services/convex-db'
 
 const router = useRouter()
 
@@ -49,22 +39,13 @@ const validateInviteCode = async (code) => {
   return true
 }
 
-// Create user profile in Firestore
-const createUserProfile = async (user, additionalData = {}) => {
+// Save the profile fields on the Convex user row. Convex Auth makes the row
+// when the account is created.
+const completeUserProfile = async () => {
   try {
-    const userRef = doc(db, 'users', user.uid)
-    await setDoc(userRef, {
-      uid: user.uid,
-      email: user.email,
-      displayName: user.displayName || formData.value.organizationName,
-      organizationName: formData.value.organizationName || user.displayName,
-      photoURL: user.photoURL || null,
-      inviteCode: formData.value.inviteCode.toUpperCase(),
-      role: 'admin', // First user is admin
-      plan: 'free',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-      ...additionalData
+    await convex.mutation(api.users.completeProfile, {
+      displayName: formData.value.organizationName,
+      organizationName: formData.value.organizationName
     })
   } catch (error) {
     console.error('Error creating user profile:', error)
@@ -90,6 +71,27 @@ const handleCodeValidation = async () => {
     errorMessage.value = error.message
   } finally {
     isValidatingCode.value = false
+  }
+}
+
+const mapSignUpError = (userError) => {
+  switch (userError?.error) {
+    case 'USERNAME_TAKEN':
+      return 'This email is already registered. Please sign in instead.'
+    case 'USERNAME_HAS_INVALID_CHARACTERS':
+    case 'USERNAME_HAS_SURROUNDING_WHITESPACE':
+      return 'Please enter a valid email address'
+    case 'USERNAME_TOO_SHORT':
+    case 'USERNAME_TOO_LONG':
+      return 'Please enter a valid email address'
+    case 'PASSWORD_TOO_SHORT':
+      return 'Password is too weak. Please use at least 8 characters.'
+    case 'PASSWORD_TOO_COMMON':
+      return 'That password is too common. Please choose another one.'
+    case 'RATE_LIMITED':
+      return 'Too many attempts. Please try again later.'
+    default:
+      return 'Failed to create account. Please try again.'
   }
 }
 
@@ -126,100 +128,22 @@ const handleSignup = async () => {
     // Validate invite code again right before signup
     await validateInviteCode(formData.value.inviteCode)
     
-    // Create Firebase Auth account
-    const userCredential = await createUserWithEmailAndPassword(
-      auth,
-      formData.value.email,
-      formData.value.password
-    )
+    // Create the Convex Auth account
+    const result = await signUpWithPassword(formData.value.email, formData.value.password)
     
-    // Update display name
-    await updateProfile(userCredential.user, {
-      displayName: formData.value.organizationName
-    })
+    if (result && result.status && result.status !== 'complete') {
+      errorMessage.value = mapSignUpError(result.userError)
+      return
+    }
     
-    // Create user profile in Firestore
-    await createUserProfile(userCredential.user)
+    // Save the profile fields on the new user row
+    await completeUserProfile()
     
     // Navigate to dashboard
     router.push('/dashboard')
   } catch (error) {
-    // Handle Firebase Auth errors
-    switch (error.code) {
-      case 'auth/email-already-in-use':
-        errorMessage.value = 'This email is already registered. Please sign in instead.'
-        break
-      case 'auth/invalid-email':
-        errorMessage.value = 'Please enter a valid email address'
-        break
-      case 'auth/weak-password':
-        errorMessage.value = 'Password is too weak. Please use at least 8 characters.'
-        break
-      case 'auth/network-request-failed':
-        errorMessage.value = 'Network error. Please check your connection and try again.'
-        break
-      default:
-        errorMessage.value = error.message || 'Failed to create account. Please try again.'
-        console.error('Signup error:', error)
-    }
-  } finally {
-    isLoading.value = false
-  }
-}
-
-const handleGoogleSignup = async () => {
-  errorMessage.value = ''
-  
-  // Validate invite code first
-  if (!formData.value.inviteCode) {
-    errorMessage.value = 'Invite code is required'
-    return
-  }
-  
-  isLoading.value = true
-  
-  try {
-    // Validate invite code
-    await validateInviteCode(formData.value.inviteCode)
-    
-    const provider = new GoogleAuthProvider()
-    provider.setCustomParameters({
-      prompt: 'select_account'
-    })
-    
-    const result = await signInWithPopup(auth, provider)
-    
-    // Check if this is a new user
-    const isNewUser = result._tokenResponse?.isNewUser
-    
-    if (isNewUser) {
-      // Create user profile for new Google users
-      await createUserProfile(result.user, {
-        organizationName: result.user.displayName
-      })
-    }
-    
-    // Navigate to dashboard
-    router.push('/dashboard')
-  } catch (error) {
-    // Handle Firebase Auth errors
-    switch (error.code) {
-      case 'auth/popup-closed-by-user':
-        // User closed the popup - no error message needed
-        break
-      case 'auth/popup-blocked':
-        errorMessage.value = 'Popup was blocked. Please allow popups for this site.'
-        break
-      case 'auth/cancelled-popup-request':
-        // Another popup was already open - no error message needed
-        break
-      case 'auth/network-request-failed':
-        errorMessage.value = 'Network error. Please check your connection and try again.'
-        break
-      default:
-        errorMessage.value = error.message || 'Failed to sign up with Google. Please try again.'
-        console.error('Google signup error:', error)
-    }
+    errorMessage.value = error.message || 'Failed to create account. Please try again.'
+    console.error('Signup error:', error)
   } finally {
     isLoading.value = false
   }
@@ -352,20 +276,6 @@ const handleGoogleSignup = async () => {
               {{ isLoading ? 'Creating account...' : 'Create Account' }}
             </button>
 
-            <div v-if="codeValidated" class="auth-divider">
-              <span>or</span>
-            </div>
-
-            <button 
-              v-if="codeValidated"
-              type="button"
-              @click="handleGoogleSignup"
-              class="btn btn-secondary btn-block"
-              :disabled="isLoading"
-            >
-              <font-awesome-icon :icon="['fab', 'google']" />
-              Continue with Google
-            </button>
           </form>
 
           <div class="auth-footer">

@@ -1,9 +1,9 @@
 // src/services/genreMappings.js
-import { db } from '../firebase'
+import { db } from '@/services/convex-db'
 import { 
   collection, doc, getDoc, getDocs, setDoc, 
   updateDoc, deleteDoc, query, where, orderBy, Timestamp 
-} from 'firebase/firestore'
+} from '@/services/convex-db'
 
 export class GenreMappingService {
   constructor() {

@@ -1,7 +1,6 @@
 import { ref, computed } from 'vue'
-import { auth, db } from '../firebase'
-import { onAuthStateChanged, signOut } from 'firebase/auth'
-import { doc, getDoc } from 'firebase/firestore'
+import { convex, authClient, initAuth, onAuthChange, signOut, setAuthUser } from '../services/convex-client'
+import { api } from '../../convex/_generated/api'
 import { setStorageAuth } from '../services/storage'
 
 // Global reactive auth state
@@ -10,58 +9,104 @@ const userProfile = ref(null)
 const isLoading = ref(true)
 
 // Give the storage layer a token source. The Convex storage provider needs a
-// token on every call. The Firebase provider ignores this.
-// auth.currentUser is read directly, so the source works before the listener
-// below starts. getIdToken() returns a cached token and renews it when needed.
+// token on every call. getAccessToken() returns the cached token;
+// fetchAccessToken() renews it when it has expired.
 setStorageAuth(async () => {
-  const currentUser = auth.currentUser
-  if (!currentUser) return null
-  return currentUser.getIdToken()
+  if (!authClient) return null
+  const cached = authClient.getAccessToken()
+  if (cached) return cached
+  return await authClient.fetchAccessToken({ forceRefreshToken: true })
 })
 
-// Initialize auth state listener
-let unsubscribe = null
+let started = false
+
+// Turn the Convex user row into the shape the pages already use. `uid` stays
+// the tenant id for the data layer.
+function applyProfile(profile) {
+  // Keep the small auth stand-in in step for services that read
+  // auth.currentUser.uid to stamp a record.
+  setAuthUser(profile)
+
+  if (!profile) {
+    user.value = null
+    userProfile.value = null
+    return
+  }
+
+  const id = profile.id || profile._id || ''
+  userProfile.value = { ...profile, id }
+  user.value = {
+    uid: id,
+    id,
+    email: profile.email || '',
+    displayName: profile.displayName || '',
+    organizationName: profile.organizationName || '',
+    photoURL: profile.photoURL || null
+  }
+}
+
+async function loadProfile() {
+  try {
+    const profile = await convex.query(api.users.currentUser)
+    applyProfile(profile)
+  } catch (error) {
+    console.error('Error fetching user profile:', error)
+    user.value = null
+    userProfile.value = null
+  }
+}
+
+async function applyAuthState(state) {
+  if (!state) return
+  if (state.isLoading) {
+    isLoading.value = true
+    return
+  }
+
+  if (state.isAuthenticated) {
+    // Keep isLoading true until the profile is in place. The router waits for
+    // it, and a saved session must not look signed out on a page reload.
+    isLoading.value = true
+    await loadProfile()
+    isLoading.value = false
+  } else {
+    user.value = null
+    userProfile.value = null
+    setAuthUser(null)
+    isLoading.value = false
+  }
+}
+
+async function boot() {
+  try {
+    onAuthChange(applyAuthState)
+    await initAuth()
+    if (!user.value && getIsAuthenticated()) {
+      await loadProfile()
+    }
+    if (isLoading.value) isLoading.value = false
+  } catch (error) {
+    console.error('Error starting Convex Auth:', error)
+    isLoading.value = false
+  }
+}
+
+function getIsAuthenticated() {
+  if (!authClient) return false
+  return !!authClient.getAccessToken()
+}
 
 export function useAuth() {
-  // Initialize auth listener if not already initialized
-  if (!unsubscribe) {
-    unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (firebaseUser) {
-        // User is signed in
-        user.value = firebaseUser
-        
-        // Fetch user profile from Firestore
-        try {
-          const userDoc = await getDoc(doc(db, 'users', firebaseUser.uid))
-          if (userDoc.exists()) {
-            userProfile.value = { id: userDoc.id, ...userDoc.data() }
-          } else {
-            // Create a basic profile if it doesn't exist (for Google sign-ins)
-            userProfile.value = {
-              id: firebaseUser.uid,
-              email: firebaseUser.email,
-              displayName: firebaseUser.displayName,
-              photoURL: firebaseUser.photoURL,
-              organizationName: firebaseUser.displayName
-            }
-          }
-        } catch (error) {
-          console.error('Error fetching user profile:', error)
-        }
-      } else {
-        // User is signed out
-        user.value = null
-        userProfile.value = null
-      }
-      isLoading.value = false
-    })
+  if (!started) {
+    started = true
+    boot()
   }
 
   const isAuthenticated = computed(() => !!user.value)
-  
+
   const logout = async () => {
     try {
-      await signOut(auth)
+      await signOut()
       user.value = null
       userProfile.value = null
     } catch (error) {

@@ -2,8 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuth } from '../composables/useAuth'
-import { db } from '../firebase'
-import { collection, query, where, getDocs, orderBy, limit } from 'firebase/firestore'
+import { db, collection, query, where, getDocs, orderBy, limit } from '@/services/convex-db'
 
 const router = useRouter()
 const { userProfile, logout } = useAuth()

@@ -5,8 +5,7 @@ import { useAuth } from '../composables/useAuth'
 import { useDelivery } from '../composables/useDelivery'
 import deliveryService from '../services/delivery'
 import ReconciliationDashboard from '../components/ReconciliationDashboard.vue'
-import { db } from '../firebase'
-import { doc, onSnapshot } from 'firebase/firestore'
+import { db, doc, onSnapshot } from '@/services/convex-db'
 import ERNVisualization from '@/components/delivery/ERNVisualization.vue';
 
 const router = useRouter()
