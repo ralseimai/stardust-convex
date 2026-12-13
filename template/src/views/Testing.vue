@@ -1,10 +1,10 @@
 <script setup>
 import { ref, computed, nextTick, onMounted } from 'vue'
 import { useAuth } from '../composables/useAuth'
-import { db, functions, storage, auth } from '../firebase'
+import { db, functions, auth } from '../firebase'
 import { collection, getDocs, query, limit, doc, getDoc, setDoc, addDoc, orderBy, where } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
-import { ref as storageRef, uploadString, getDownloadURL } from 'firebase/storage'
+import storage from '../services/storage'
 
 // Test Status Component (inline definition for script setup)
 const TestStatus = {
@@ -778,12 +778,12 @@ const runSystemTests = async () => {
           break
           
         case 'sys-3': // Storage
-          // Test by creating and deleting a test file
-          const testFileRef = storageRef(storage, `test/${Date.now()}.txt`)
-          await uploadString(testFileRef, 'test content')
-          const url = await getDownloadURL(testFileRef)
+          // Upload a small test file through the storage interface
+          const testFile = new File(['test content'], 'test.txt', { type: 'text/plain' })
+          const testPath = `test/${Date.now()}.txt`
+          const { url } = await storage.upload(testFile, testPath)
           if (!url) throw new Error('Storage upload failed')
-          addLog('success', '✓ Firebase Storage accessible')
+          addLog('success', '✓ File storage accessible')
           break
           
         case 'sys-4': // Functions
@@ -1643,8 +1643,8 @@ const runPerformanceTests = async () => {
           // Simulate file upload timing
           const uploadStart = Date.now()
           const testContent = 'x'.repeat(1024 * 1024) // 1MB
-          const testRef = storageRef(storage, `test/perf_${Date.now()}.txt`)
-          await uploadString(testRef, testContent)
+          const testFile = new File([testContent], 'perf.txt', { type: 'text/plain' })
+          await storage.upload(testFile, `test/perf_${Date.now()}.txt`)
           value = Date.now() - uploadStart
           target = 5000
           unit = 'ms'
