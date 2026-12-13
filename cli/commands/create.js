@@ -155,6 +155,12 @@ VITE_FIREBASE_MEASUREMENT_ID=your_measurement_id_here
 VITE_ORGANIZATION_NAME="${answers.organizationName}"
 VITE_DISTRIBUTOR_ID=${answers.distributorId}
 
+# File storage provider: "firebase" (default) or "convex"
+VITE_STORAGE_PROVIDER=firebase
+
+# Convex deployment URL. Needed only when VITE_STORAGE_PROVIDER=convex
+VITE_CONVEX_URL=
+
 # Firebase Functions URL
 VITE_FUNCTIONS_URL=https://${answers.region}-${projectName}.cloudfunctions.net
 
