@@ -1,5 +1,5 @@
 // src/services/emailService.js
-import { db } from '../firebase'
+import { db } from '@/services/convex-db'
 import { 
   collection, 
   addDoc, 
@@ -9,7 +9,7 @@ import {
   query,
   where,
   serverTimestamp 
-} from 'firebase/firestore'
+} from '@/services/convex-db'
 
 class EmailService {
   constructor() {

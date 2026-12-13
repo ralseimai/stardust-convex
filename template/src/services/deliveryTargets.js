@@ -1,5 +1,6 @@
 // src/services/deliveryTargets.js
-import { db, functions } from '../firebase'
+import { db } from '@/services/convex-db'
+import { functions } from '@/services/convex-functions'
 import { 
   collection, 
   doc, 
@@ -11,8 +12,8 @@ import {
   query, 
   where,
   orderBy 
-} from 'firebase/firestore'
-import { httpsCallable } from 'firebase/functions'
+} from '@/services/convex-db'
+import { httpsCallable } from '@/services/convex-functions'
 
 // Cloud Functions for encryption (we'll create these)
 const encryptSensitiveData = httpsCallable(functions, 'encryptSensitiveData')

@@ -1,5 +1,5 @@
 // src/services/mead.js
-import { auth } from '../firebase'
+import { auth } from '@/services/convex-client'
 import { escapeUrlForXml } from '../utils/urlUtils'
 
 /**

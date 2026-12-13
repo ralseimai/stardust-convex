@@ -1,27 +1,21 @@
 // src/services/storage/index.js
-// One file storage interface. One env flag picks the provider.
-// VITE_STORAGE_PROVIDER=firebase (default) | convex
+// One file storage interface. The provider is Convex.
 //
 //   upload(file, path, onProgress, { contentType }) -> { url, path, storageId }
 //   getUrl(path)   -> string | null
 //   delete(path)   -> boolean
 //   getBytes(path) -> Blob
 //
-// The Convex provider needs a token. src/composables/useAuth.js sets it with
+// The provider needs a token. src/composables/useAuth.js sets it with
 // setStorageAuth(), so no page has to do that.
 
-import firebase from './firebase'
 import convex from './convex'
 
-const requested = String(import.meta.env.VITE_STORAGE_PROVIDER || 'firebase')
-  .trim()
-  .toLowerCase()
+const storage = convex
 
-const storage = requested === 'convex' ? convex : firebase
-
-/** Set the token source. The Firebase provider has no auth and ignores this. */
+/** Set the token source. */
 export function setStorageAuth(getToken) {
-  storage.setAuth?.(getToken)
+	storage.setAuth?.(getToken)
 }
 
 export default storage

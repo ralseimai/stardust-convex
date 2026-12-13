@@ -335,8 +335,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
-import { httpsCallable } from 'firebase/functions'
-import { functions } from '@/firebase'
+import { functions, httpsCallable } from '@/services/convex-functions'
 import { useAuth } from '@/composables/useAuth'
 
 const props = defineProps({

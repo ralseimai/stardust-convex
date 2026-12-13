@@ -1,5 +1,5 @@
 // src/services/receipts.js
-import { db } from '../firebase'
+import { db } from '@/services/convex-db'
 import { 
   collection, 
   doc, 
@@ -12,7 +12,7 @@ import {
   orderBy,
   limit,
   Timestamp
-} from 'firebase/firestore'
+} from '@/services/convex-db'
 
 export class ReceiptService {
   constructor() {

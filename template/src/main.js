@@ -3,8 +3,12 @@ import { createApp } from 'vue'
 import App from './App.vue'
 import router from './router'
 
-// Import Firebase initialization
-import './firebase'
+// Start the Convex Auth session before the app mounts
+import { initAuth } from './services/convex-client'
+
+initAuth().catch((error) => {
+  console.error('Error starting Convex Auth:', error)
+})
 
 // Import the main CSS file
 import './assets/main.css'

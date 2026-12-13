@@ -63,13 +63,8 @@ export default defineConfig(({ mode }) => {
           manualChunks: (id) => {
             // Node modules chunking
             if (id.includes('node_modules')) {
-              if (id.includes('firebase')) {
-                if (id.includes('auth')) return 'firebase-auth'
-                if (id.includes('firestore')) return 'firebase-firestore'
-                if (id.includes('storage')) return 'firebase-storage'
-                if (id.includes('functions')) return 'firebase-functions'
-                return 'firebase-core'
-              }
+              if (id.includes('@convex-dev')) return 'convex-auth'
+              if (id.includes('convex')) return 'convex'
               if (id.includes('vue-router')) return 'vue-router'
               if (id.includes('vue')) return 'vue-vendor'
               if (id.includes('@fortawesome')) return 'fontawesome'
@@ -113,11 +108,8 @@ export default defineConfig(({ mode }) => {
       include: [
         'vue',
         'vue-router',
-        'firebase/app',
-        'firebase/auth',
-        'firebase/firestore',
-        'firebase/storage',
-        'firebase/functions',
+        'convex/browser',
+        '@convex-dev/auth/browser',
         'dompurify',
         'zod'
       ]

@@ -1,5 +1,5 @@
 // src/services/import.js
-import { db } from '../firebase'
+import { db } from '@/services/convex-db'
 import { 
   collection, 
   doc, 
@@ -10,7 +10,7 @@ import {
   query,
   where,
   serverTimestamp
-} from 'firebase/firestore'
+} from '@/services/convex-db'
 import storage from './storage'
 
 export class ImportService {

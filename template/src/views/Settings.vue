@@ -2,9 +2,8 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuth } from '../composables/useAuth'
-import { db, auth } from '../firebase'
-import { doc, updateDoc } from 'firebase/firestore'
-import { updatePassword, updateEmail, reauthenticateWithCredential, EmailAuthProvider } from 'firebase/auth'
+import { convex } from '../services/convex-client'
+import { api } from '../../convex/_generated/api'
 import DeliveryTargetForm from '../components/delivery/DeliveryTargetForm.vue'
 import deliveryTargetService from '../services/deliveryTargets'
 
@@ -87,20 +86,13 @@ const saveGeneralSettings = async () => {
   successMessage.value = ''
   
   try {
-    // Update Firestore profile
-    const userRef = doc(db, 'users', user.value.uid)
-    await updateDoc(userRef, {
+    // Save the profile fields on the Convex user row
+    await convex.mutation(api.users.updateProfile, {
       organizationName: generalSettings.value.organizationName,
       displayName: generalSettings.value.displayName,
       timezone: generalSettings.value.timezone,
-      language: generalSettings.value.language,
-      updatedAt: new Date()
+      language: generalSettings.value.language
     })
-    
-    // Update email if changed
-    if (generalSettings.value.email !== user.value.email) {
-      await updateEmail(user.value, generalSettings.value.email)
-    }
     
     successMessage.value = 'General settings saved successfully'
     setTimeout(() => successMessage.value = '', 3000)
@@ -118,10 +110,8 @@ const saveNotificationSettings = async () => {
   successMessage.value = ''
   
   try {
-    const userRef = doc(db, 'users', user.value.uid)
-    await updateDoc(userRef, {
-      notifications: notificationSettings.value,
-      updatedAt: new Date()
+    await convex.mutation(api.users.updateProfile, {
+      notifications: notificationSettings.value
     })
     
     successMessage.value = 'Notification settings saved successfully'
@@ -140,39 +130,13 @@ const updateSecuritySettings = async () => {
     return
   }
   
-  if (securitySettings.value.newPassword.length < 6) {
-    errorMessage.value = 'Password must be at least 6 characters'
+  if (securitySettings.value.newPassword.length < 8) {
+    errorMessage.value = 'Password must be at least 8 characters'
     return
   }
-  
-  isSaving.value = true
-  errorMessage.value = ''
-  successMessage.value = ''
-  
-  try {
-    // Re-authenticate user
-    const credential = EmailAuthProvider.credential(
-      user.value.email,
-      securitySettings.value.currentPassword
-    )
-    await reauthenticateWithCredential(user.value, credential)
-    
-    // Update password
-    await updatePassword(user.value, securitySettings.value.newPassword)
-    
-    // Clear form
-    securitySettings.value.currentPassword = ''
-    securitySettings.value.newPassword = ''
-    securitySettings.value.confirmPassword = ''
-    
-    successMessage.value = 'Password updated successfully'
-    setTimeout(() => successMessage.value = '', 3000)
-  } catch (error) {
-    console.error('Error updating password:', error)
-    errorMessage.value = error.message
-  } finally {
-    isSaving.value = false
-  }
+
+  errorMessage.value =
+    'Password change is not ready yet. Ask an administrator to reset your password.'
 }
 
 const saveAppearanceSettings = async () => {
@@ -181,10 +145,8 @@ const saveAppearanceSettings = async () => {
   successMessage.value = ''
   
   try {
-    const userRef = doc(db, 'users', user.value.uid)
-    await updateDoc(userRef, {
-      appearance: appearanceSettings.value,
-      updatedAt: new Date()
+    await convex.mutation(api.users.updateProfile, {
+      appearance: appearanceSettings.value
     })
     
     // Apply theme immediately
@@ -384,6 +346,8 @@ const signOut = async () => {
                 type="email" 
                 class="form-input"
                 placeholder="email@example.com"
+                disabled
+                title="The sign-in email cannot be changed here"
               />
             </div>
             

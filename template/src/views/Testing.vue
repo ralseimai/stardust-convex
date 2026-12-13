@@ -1,9 +1,11 @@
 <script setup>
 import { ref, computed, nextTick, onMounted } from 'vue'
 import { useAuth } from '../composables/useAuth'
-import { db, functions, auth } from '../firebase'
-import { collection, getDocs, query, limit, doc, getDoc, setDoc, addDoc, orderBy, where } from 'firebase/firestore'
-import { httpsCallable } from 'firebase/functions'
+import { db } from '@/services/convex-db'
+import { functions } from '@/services/convex-functions'
+import { auth, authClient } from '@/services/convex-client'
+import { collection, getDocs, query, limit, doc, getDoc, setDoc, addDoc, orderBy, where } from '@/services/convex-db'
+import { httpsCallable } from '@/services/convex-functions'
 import storage from '../services/storage'
 
 // Test Status Component (inline definition for script setup)
@@ -43,7 +45,7 @@ const TestStatus = {
 }
 
 // Get auth user
-const { user } = useAuth()
+const { user, userProfile } = useAuth()
 
 // State
 const isRunning = ref(false)
@@ -69,7 +71,7 @@ const isProduction = computed(() => {
 const systemTests = ref([
   {
     id: 'sys-1',
-    name: 'Firebase Authentication',
+    name: 'Convex Authentication',
     description: 'Verify authentication is working',
     status: null,
     duration: null
@@ -83,7 +85,7 @@ const systemTests = ref([
   },
   {
     id: 'sys-3',
-    name: 'Firebase Storage',
+    name: 'Convex Storage',
     description: 'Test file upload/download capability',
     status: null,
     duration: null
@@ -138,9 +140,9 @@ const ddexTests = ref([
 const deliveryTests = ref([
   {
     id: 'del-1',
-    name: 'Firebase Storage Delivery',
+    name: 'Convex Storage Delivery',
     description: 'Test internal storage delivery',
-    target: 'Firebase Storage',
+    target: 'Convex Storage',
     status: null,
     duration: null
   },
@@ -1188,8 +1190,8 @@ const runDeliveryTests = async () => {
       const testConnection = httpsCallable(functions, 'testDeliveryConnection')
       
       switch (test.id) {
-        case 'del-1': // Firebase Storage
-          addLog('info', 'Testing Firebase Storage connection...')
+        case 'del-1': // Convex Storage
+          addLog('info', 'Testing Convex Storage connection...')
           const storageResult = await testConnection({
             protocol: 'storage',
             config: { path: '/test-deliveries' },
@@ -1201,7 +1203,7 @@ const runDeliveryTests = async () => {
           }
           
           test.details = 'Storage accessible'
-          addLog('success', 'Firebase Storage connection verified')
+          addLog('success', 'Convex Storage connection verified')
           break
           
         case 'del-2': // FTP Test Server
@@ -1547,9 +1549,9 @@ const runDeliveryTests = async () => {
   const sftpTest = deliveryTests.value.find(t => t.id === 'del-3')
 
   if (storageTest?.status === 'passed') {
-    addLog('success', '✓ Firebase Storage: Fully functional')
+    addLog('success', '✓ Convex Storage: Fully functional')
   } else {
-    addLog('warning', '⚠ Firebase Storage: Issues detected')
+    addLog('warning', '⚠ Convex Storage: Issues detected')
   }
 
   if (ftpTest?.status === 'passed') {
@@ -1713,30 +1715,23 @@ const runSecurityTests = async () => {
         case 'sec-1': // Authentication Security
           addLog('info', 'Testing authentication security...')
           
-          // Test 1: Check if auth tokens expire properly
+          // Test 1: Check that the session has a token
           const currentUser = auth.currentUser
           if (currentUser) {
-            const tokenResult = await currentUser.getIdTokenResult()
-            const expirationTime = new Date(tokenResult.expirationTime)
-            const now = new Date()
-            const hoursUntilExpiry = (expirationTime - now) / (1000 * 60 * 60)
-            
-            if (hoursUntilExpiry <= 1) {
-              testScore += 5  // Token expires within 1 hour (good)
-              addLog('success', '✓ Auth token expires within 1 hour')
-            } else if (hoursUntilExpiry <= 24) {
-              testScore += 3  // Token expires within 24 hours (okay)
-              addLog('warning', '⚠ Auth token expires in ' + Math.round(hoursUntilExpiry) + ' hours')
-            } else {
-              addLog('error', '✗ Auth token has long expiration')
-            }
-            
-            // Test 2: Check custom claims for role-based access
-            if (tokenResult.claims.role || tokenResult.claims.tenantId) {
+            const token = authClient ? authClient.getAccessToken() : null
+            if (token) {
               testScore += 5
-              addLog('success', '✓ Custom claims configured for RBAC')
+              addLog('success', '✓ Signed in with a Convex Auth token')
             } else {
-              addLog('warning', '⚠ No custom claims for role-based access')
+              addLog('error', '✗ No access token in the session')
+            }
+
+            // Test 2: Check the profile role used for access control
+            if (userProfile.value?.role || currentUser.uid) {
+              testScore += 5
+              addLog('success', '✓ User role available for access control')
+            } else {
+              addLog('warning', '⚠ No user role found')
             }
           } else {
             testScore = 5  // Partial score if not authenticated

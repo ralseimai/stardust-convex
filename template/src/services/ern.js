@@ -1,7 +1,7 @@
 // services/ern.js
-import { httpsCallable } from 'firebase/functions'
-import { functions, auth, db } from '../firebase'
-import { doc, updateDoc } from 'firebase/firestore'
+import { functions, httpsCallable } from '@/services/convex-functions'
+import { auth } from '@/services/convex-client'
+import { db, doc, updateDoc } from '@/services/convex-db'
 import { ERN382Builder } from './ern/ern-382'
 import { ERN42Builder } from './ern/ern-42'
 import { ERN43Builder } from './ern/ern-43'

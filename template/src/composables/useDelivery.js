@@ -1,7 +1,7 @@
 // src/composables/useDelivery.js
 import { ref, computed } from 'vue'
 import deliveryService from '../services/delivery'
-import { db } from '../firebase'
+import { db } from '@/services/convex-db'
 import { 
   collection, 
   query, 
@@ -11,7 +11,7 @@ import {
   doc,
   getDoc,
   limit
-} from 'firebase/firestore'
+} from '@/services/convex-db'
 
 // Global delivery state
 const deliveries = ref([])

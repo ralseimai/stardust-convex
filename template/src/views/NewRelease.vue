@@ -754,12 +754,9 @@ const handleAudioUpload = async (event, trackIndex) => {
   
   const track = releaseData.value.tracks[trackIndex]
   
-  // Validate audio file
-  const validFormats = ['audio/wav', 'audio/x-wav', 'audio/flac', 'audio/mpeg', 'audio/mp3']
-  if (!validFormats.includes(file.type)) {
-    await showErrorToast('Please upload WAV, FLAC, or MP3 files')
-    return
-  }
+  // The file type comes from the operating system and is often empty or
+  // unusual ("audio/wave", "audio/vnd.wave"). The upload checks the file
+  // bytes instead, so no list of MIME types is needed here.
   
   if (releaseId.value && track.id) {
     try {
@@ -778,7 +775,7 @@ const handleAudioUpload = async (event, trackIndex) => {
       await showSuccessToast(`Audio uploaded for "${track.title}"`)
     } catch (err) {
       console.error('Error uploading audio:', err)
-      await showErrorToast('Failed to upload audio file')
+      await showErrorToast(err?.message || 'Failed to upload audio file')
     } finally {
       delete uploadProgress.value[`track_${track.id}`]
     }

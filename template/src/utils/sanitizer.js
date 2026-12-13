@@ -121,7 +121,7 @@ export const validateFileType = async (file) => {
       mimeTypes: ['audio/flac', 'audio/x-flac']
     },
     mp3: {
-      bytes: [0xFF, 0xFB], // MP3 frame sync (simplified)
+      bytes: [0x49, 0x44, 0x33], // "ID3" tag at the start of most MP3 files
       mimeTypes: ['audio/mpeg', 'audio/mp3']
     }
   };
@@ -134,6 +134,22 @@ export const validateFileType = async (file) => {
         mimeTypes: signature.mimeTypes
       };
     }
+  }
+
+  // An MP3 without an ID3 tag starts with an 11-bit frame sync: 0xFF and the
+  // top three bits of the next byte set. Covers MPEG-1, 2 and 2.5.
+  if (header[0] === 0xff && (header[1] & 0xe0) === 0xe0) {
+    return { valid: true, type: 'mp3', mimeTypes: ['audio/mpeg', 'audio/mp3'] }
+  }
+
+  // Some recorders write RF64 or BW64 files, which carry WAV audio.
+  if (
+    header[0] === 0x52 &&
+    header[1] === 0x46 &&
+    header[2] === 0x36 &&
+    header[3] === 0x34
+  ) {
+    return { valid: true, type: 'wav', mimeTypes: ['audio/wav', 'audio/x-wav'] }
   }
   
   throw new Error('Invalid or unsupported file type. Only JPEG, PNG, WAV, FLAC, and MP3 files are allowed.');

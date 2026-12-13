@@ -1,6 +1,6 @@
 // src/services/testTargets.js
-import { httpsCallable } from 'firebase/functions'
-import { functions } from '../firebase'
+import { httpsCallable } from '@/services/convex-functions'
+import { functions } from '@/services/convex-functions'
 
 class TestTargetsService {
   constructor() {

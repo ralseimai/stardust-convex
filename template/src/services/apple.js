@@ -1,7 +1,7 @@
 // services/apple.js
-import { httpsCallable } from 'firebase/functions'
-import { functions, auth, db } from '../firebase'
-import { doc, updateDoc } from 'firebase/firestore'
+import { functions, httpsCallable } from '@/services/convex-functions'
+import { auth } from '@/services/convex-client'
+import { db, doc, updateDoc } from '@/services/convex-db'
 import { Apple5323Builder } from './apple/apple-5323'
 import catalogService from './catalog'
 import { classifyRelease } from '../utils/releaseClassifier'

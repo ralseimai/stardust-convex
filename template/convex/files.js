@@ -7,14 +7,17 @@
 
 import { mutation, query } from './_generated/server'
 import { ConvexError, v } from 'convex/values'
+import { getAuthUserId } from '@convex-dev/auth/server'
 
 const IMAGE_LIMIT = 10 * 1024 * 1024
 const FILE_LIMIT = 500 * 1024 * 1024
 
+// The owner id is the users table id, the same value the document store uses.
+// It is not always equal to the identity subject, so ask Convex Auth.
 async function requireUserId(ctx) {
-  const identity = await ctx.auth.getUserIdentity()
-  if (!identity) throw new ConvexError('Not signed in')
-  return identity.subject
+  const userId = await getAuthUserId(ctx)
+  if (!userId) throw new ConvexError('Not signed in')
+  return String(userId)
 }
 
 // Paths are "{scope}/{owner}/...". Batches and temp are open to signed-in users.
@@ -24,7 +27,9 @@ function assertAllowed(path, userId) {
   }
 
   const [scope, owner] = path.split('/')
-  if (scope === 'batches' || scope === 'temp') return
+  // batches, temp and test hold shared work: batch imports, pending uploads
+  // and the diagnostics page. They need a session only.
+  if (scope === 'batches' || scope === 'temp' || scope === 'test') return
 
   if (!['releases', 'users', 'imports'].includes(scope) || owner !== userId) {
     throw new ConvexError('Not allowed to use this path')
