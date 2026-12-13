@@ -2,11 +2,22 @@ import { ref, computed } from 'vue'
 import { auth, db } from '../firebase'
 import { onAuthStateChanged, signOut } from 'firebase/auth'
 import { doc, getDoc } from 'firebase/firestore'
+import { setStorageAuth } from '../services/storage'
 
 // Global reactive auth state
 const user = ref(null)
 const userProfile = ref(null)
 const isLoading = ref(true)
+
+// Give the storage layer a token source. The Convex storage provider needs a
+// token on every call. The Firebase provider ignores this.
+// auth.currentUser is read directly, so the source works before the listener
+// below starts. getIdToken() returns a cached token and renews it when needed.
+setStorageAuth(async () => {
+  const currentUser = auth.currentUser
+  if (!currentUser) return null
+  return currentUser.getIdToken()
+})
 
 // Initialize auth state listener
 let unsubscribe = null

@@ -7,8 +7,7 @@ import batchService from '../services/batch'
 import productMetadataService from '../services/productMetadata'
 import metadataSynthesizer from '../services/metadataSynthesizer'
 import metadataService from '../services/assetMetadata'
-import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage'
-import { storage } from '../firebase'
+import storage from '../services/storage'
 import { getFunctions, httpsCallable } from 'firebase/functions'
 
 const router = useRouter()
@@ -334,13 +333,11 @@ const handleCoverUpload = async (event) => {
   processingAssets.value = true
   
   try {
-    // Upload to Firebase Storage
+    // Upload to file storage
     const fileName = `${selectedRelease.value.upc}_cover.${file.name.split('.').pop()}`
     const storagePath = `batches/${batchId.value}/${selectedRelease.value.upc}/${fileName}`
-    const fileRef = storageRef(storage, storagePath)
     
-    await uploadBytes(fileRef, file)
-    const url = await getDownloadURL(fileRef)
+    const url = (await storage.upload(file, storagePath)).url
     
     // Extract enhanced metadata
     let imageMetadata = null
@@ -390,13 +387,11 @@ const handleTrackAudioUpload = async (event, trackIndex) => {
     const track = selectedRelease.value.tracks[trackIndex]
     const fileName = `${selectedRelease.value.upc}_${String(trackIndex + 1).padStart(2, '0')}.${file.name.split('.').pop()}`
     const storagePath = `batches/${batchId.value}/${selectedRelease.value.upc}/audio/${fileName}`
-    const fileRef = storageRef(storage, storagePath)
     
     // Upload with progress tracking
     uploadProgress.value[fileName] = 0
     
-    await uploadBytes(fileRef, file)
-    const url = await getDownloadURL(fileRef)
+    const url = (await storage.upload(file, storagePath)).url
     
     // Extract enhanced metadata
     let audioMetadata = null
@@ -516,18 +511,10 @@ const handleBulkAssetUpload = async (event) => {
         // Upload new image to temp location first with explicit content type
         const tempFileName = `temp_${Date.now()}_${file.name}`
         const tempPath = `batches/${batchId.value}/temp/${tempFileName}`
-        const tempRef = storageRef(storage, tempPath)
-        
         // Explicitly set content type for proper validation
-        await uploadBytes(tempRef, file, {
-          contentType: file.type || 'image/jpeg', // Ensure content type is set
-          customMetadata: {
-            originalName: file.name,
-            purpose: 'quality-comparison'
-          }
-        })
-        
-        const tempUrl = await getDownloadURL(tempRef)
+        const tempUrl = (await storage.upload(file, tempPath, null, {
+          contentType: file.type || 'image/jpeg'
+        })).url
         
         // Extract metadata for new image
         const newMetadata = await metadataService.getImageMetadata(tempUrl, file.name, file.size)
@@ -555,7 +542,7 @@ const handleBulkAssetUpload = async (event) => {
         
         // Clean up temp file
         try {
-          await deleteObject(tempRef)
+          await storage.delete(tempPath)
         } catch (err) {
           console.warn('Failed to delete temp file:', err)
         }
@@ -565,8 +552,7 @@ const handleBulkAssetUpload = async (event) => {
         // Delete old cover FIRST if replacing
         if (existingCoverPath) {
           try {
-            const oldRef = storageRef(storage, existingCoverPath)
-            await deleteObject(oldRef)
+            await storage.delete(existingCoverPath)
             console.log(`  🗑️ Deleted old lower-resolution cover`)
           } catch (err) {
             console.warn('Failed to delete old cover:', err)
@@ -578,19 +564,10 @@ const handleBulkAssetUpload = async (event) => {
         const fileExtension = file.name.split('.').pop()
         const fileName = `${upc}_cover_${timestamp}.${fileExtension}`
         const storagePath = `batches/${batchId.value}/${upc}/${fileName}`
-        const fileRef = storageRef(storage, storagePath)
         
-        await uploadBytes(fileRef, file, {
-          contentType: file.type, // Explicitly set content type
-          customMetadata: {
-            upc,
-            source: 'bulk-upload',
-            replacedExisting: existingCoverPath ? 'true' : 'false'
-          }
-        })
-        
-        // Get the download URL - this will have the proper token
-        const url = await getDownloadURL(fileRef)
+        const url = (await storage.upload(file, storagePath, null, {
+          contentType: file.type
+        })).url
         console.log(`  📸 New image URL: ${url.substring(0, 100)}...`)
         
         // Extract metadata using the actual URL
@@ -698,19 +675,12 @@ const handleBulkAssetUpload = async (event) => {
         // Upload the audio file
         const fileName = file.name
         const storagePath = `batches/${batchId.value}/${upc}/audio/${fileName}`
-        const fileRef = storageRef(storage, storagePath)
         
         uploadProgress.value[fileName] = 0
         
-        await uploadBytes(fileRef, file, {
-          customMetadata: {
-            upc,
-            trackNumber: trackNumber.toString(),
-            discNumber: discNumber.toString()
-          }
-        })
-        
-        const url = await getDownloadURL(fileRef)
+        const url = (await storage.upload(file, storagePath, (progress) => {
+          uploadProgress.value[fileName] = progress
+        })).url
         
         // Extract audio metadata
         let audioMetadata = null
@@ -956,21 +926,13 @@ const downloadApiArtworkForUPC = async (upc, coverUrl) => {
     const byteArray = new Uint8Array(byteNumbers)
     const blob = new Blob([byteArray], { type: result.data.contentType || 'image/jpeg' })
     
-    // Upload to Firebase Storage
+    // Upload to file storage
     const fileName = `${upc}_cover.jpg`
     const storagePath = `batches/${batchId.value}/${upc}/${fileName}`
-    const fileRef = storageRef(storage, storagePath)
     
-    await uploadBytes(fileRef, blob, {
-      contentType: result.data.contentType || 'image/jpeg',
-      customMetadata: {
-        source: 'api-auto',
-        originalUrl: coverUrl,
-        autoDownloaded: 'true'
-      }
-    })
-    
-    const url = await getDownloadURL(fileRef)
+    const url = (await storage.upload(blob, storagePath, null, {
+      contentType: result.data.contentType || 'image/jpeg'
+    })).url
     
     // Extract metadata from the uploaded image
     let imageMetadata = null
@@ -1035,17 +997,10 @@ const downloadApiArtwork = async (release) => {
     
     const fileName = `${release.upc}_cover.jpg`
     const storagePath = `batches/${batchId.value}/${release.upc}/${fileName}`
-    const fileRef = storageRef(storage, storagePath)
     
-    await uploadBytes(fileRef, blob, {
-      contentType: result.data.contentType || 'image/jpeg',
-      customMetadata: {
-        source: 'api',
-        originalUrl: release.metadata.coverUrl
-      }
-    })
-    
-    const url = await getDownloadURL(fileRef)
+    const url = (await storage.upload(blob, storagePath, null, {
+      contentType: result.data.contentType || 'image/jpeg'
+    })).url
     
     // Extract metadata
     let imageMetadata = null
