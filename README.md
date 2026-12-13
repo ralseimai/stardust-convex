@@ -74,7 +74,11 @@ Files go to Firebase Storage by default. You can send them to Convex instead. On
 
 Do these steps in the folder of your app (the folder with `package.json`). In this repository that folder is `template/`.
 
-1. Set the environment values in `.env`:
+1. Install the packages, then set the environment values in `.env`:
+
+```bash
+npm install
+```
 
 ```bash
 VITE_STORAGE_PROVIDER=convex
@@ -82,7 +86,17 @@ VITE_CONVEX_URL=https://your-deployment.convex.cloud
 VITE_FIREBASE_PROJECT_ID=your_project_id
 ```
 
-2. Log in and make the deployment, then push the functions:
+`convex` is already in `package.json`. The Convex functions use it.
+
+2. Give the Convex deployment the Firebase project id. `convex/auth.config.js` reads it on the server, so the shell value is not enough:
+
+```bash
+npx convex env set VITE_FIREBASE_PROJECT_ID your_project_id
+```
+
+You can also set it in the dashboard: **Settings → Environment Variables**.
+
+3. Log in and make the deployment, then push the functions:
 
 ```bash
 npx convex dev
@@ -90,15 +104,15 @@ npx convex dev
 
 This command opens a browser for login. It creates the deployment and pushes `convex/schema.js`, `convex/files.js` and `convex/auth.config.js`. Keep it running while you develop. It deploys again on each save.
 
-3. For a server or CI job with no browser, deploy once with a deploy key:
+4. For a server or CI job with no browser, deploy once with a deploy key:
 
 ```bash
 CONVEX_DEPLOY_KEY=your_key npx convex deploy --yes
 ```
 
-Make the key in the Convex dashboard: select the production deployment, then **Settings → Deploy Keys**. Set `VITE_FIREBASE_PROJECT_ID` in the same shell, so `auth.config.js` can build the token issuer.
+Make the key in the Convex dashboard: select the production deployment, then **Settings → Deploy Keys**. The key also lets the CLI run `npx convex env set` with no browser.
 
-4. Build the app again, so the new environment values are in the bundle:
+5. Build the app again, so the new environment values are in the bundle:
 
 ```bash
 npm run build
@@ -111,7 +125,7 @@ The Convex provider sends a Firebase ID token with each call. `convex/auth.confi
 ### Rules on the server
 
 - **Paths**: `batches/` and `temp/` are open to signed-in users. `releases/<uid>/`, `users/<uid>/` and `imports/<uid>/` work only for that user id.
-- **Size**: 10 MB for images, 500 MB for other files. Convex cannot check the size before an upload ends, so the server deletes a file that is too large after the upload finishes.
+- **Size**: 10 MB for images, 500 MB for other files. Convex cannot check the size before an upload ends, so the server deletes a file that is too large after the upload finishes and then returns an error to the app.
 - **Same path again**: the new file replaces the old one, and the old file is deleted.
 
 Firebase stays the default. If `VITE_STORAGE_PROVIDER` is not set, or has any other value, the app uses Firebase.
